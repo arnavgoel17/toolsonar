@@ -20,7 +20,7 @@ def test_cli_snapshot(tmp_path: Path) -> None:
     result = runner.invoke(app, ["snapshot", "examples/demo_v1.json", "-o", str(out_file)])
     assert result.exit_code == 0
     assert out_file.exists()
-    assert "3 tools" in result.output
+    assert "3 tools" in " ".join(result.output.split())
 
 
 def test_cli_xray() -> None:
