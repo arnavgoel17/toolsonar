@@ -1,0 +1,181 @@
+"""Typer CLI interface for ToolSonar."""
+
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from toolsonar.engine import (
+    format_routing_markdown,
+    generate_snapshot,
+    scan_tool_soup,
+    test_routing,
+    xray_snapshot,
+)
+
+app = typer.Typer(
+    name="toolsonar",
+    help="Catch MCP tool-routing regressions and confusable tool soup.",
+    add_completion=False,
+)
+console = Console()
+err_console = Console(stderr=True)
+
+
+@app.command("snapshot")
+def cmd_snapshot(
+    input_file: Annotated[
+        Path,
+        typer.Argument(help="Path to MCP tools/list JSON or server config."),
+    ],
+    output: Annotated[
+        Path,
+        typer.Option("--output", "-o", help="Path to save clean JSON snapshot."),
+    ] = Path("snapshot.json"),
+) -> None:
+    """Read MCP tools/list JSON and save a sanitized, clean snapshot."""
+    console.print(f"[bold cyan]Generating snapshot from {input_file}...[/bold cyan]")
+    try:
+        snapshot = generate_snapshot(input_file, output)
+    except Exception as exc:
+        err_console.print(f"[bold red]Error generating snapshot:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    tool_count = len(snapshot.get("tools", []))
+    console.print(f"[bold green]Saved snapshot to {output}[/bold green] ({tool_count} tools)")
+
+
+@app.command("xray")
+def cmd_xray(
+    snapshot_file: Annotated[
+        Path,
+        typer.Argument(help="Path to toolsonar snapshot JSON."),
+    ],
+) -> None:
+    """Print per-tool schema token cost using offline tokenizer."""
+    console.print(f"[bold cyan]Running Token X-ray on {snapshot_file}...[/bold cyan]")
+    try:
+        results = xray_snapshot(snapshot_file)
+    except Exception as exc:
+        err_console.print(f"[bold red]Error running X-ray:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    table = Table(title="Tool Schema Token X-ray")
+    table.add_column("Tool Name", style="cyan", no_wrap=True)
+    table.add_column("Token Cost", justify="right", style="magenta")
+    table.add_column("Description Preview", style="dim")
+
+    total_tokens = 0
+    for item in results:
+        total_tokens += item["tokens"]
+        desc = item["description"]
+        preview = desc[:60] + ("..." if len(desc) > 60 else "")
+        table.add_row(item["name"], str(item["tokens"]), preview)
+
+    console.print(table)
+    console.print(
+        f"\n[bold]Total Context Footprint:[/bold] "
+        f"[magenta]{total_tokens} tokens[/magenta] across {len(results)} tools."
+    )
+
+
+@app.command("scan")
+def cmd_scan(
+    snapshot_file: Annotated[
+        Path,
+        typer.Argument(help="Path to toolsonar snapshot JSON."),
+    ],
+    threshold: Annotated[
+        float,
+        typer.Option("--threshold", "-t", help="Similarity threshold for tool soup detection."),
+    ] = 0.65,
+    fail_on_soup: Annotated[
+        bool,
+        typer.Option("--fail-on-soup", help="Exit with code 1 if confusable tool pairs are found."),
+    ] = False,
+) -> None:
+    """Run BM25 similarity across tool descriptions and flag confusable pairs (tool soup)."""
+    console.print(
+        f"[bold cyan]Scanning for confusable tool soup in {snapshot_file} "
+        f"(threshold: {threshold})...[/bold cyan]"
+    )
+    try:
+        pairs = scan_tool_soup(snapshot_file, threshold=threshold)
+    except Exception as exc:
+        err_console.print(f"[bold red]Error running scan:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    if not pairs:
+        console.print(
+            "[bold green]No confusable tool soup detected. Clean schema separation.[/bold green]"
+        )
+        return
+
+    table = Table(title="Confusable Tool Soup Warnings")
+    table.add_column("Tool A", style="cyan")
+    table.add_column("Tool B", style="yellow")
+    table.add_column("Similarity", justify="right", style="magenta")
+    table.add_column("Reason", style="dim")
+
+    for pair in pairs:
+        table.add_row(pair["tool_a"], pair["tool_b"], str(pair["score"]), pair["reason"])
+
+    console.print(table)
+    console.print(
+        f"\n[bold yellow]Found {len(pairs)} confusable tool pair(s).[/bold yellow] "
+        "Consider clarifying descriptions."
+    )
+    if fail_on_soup:
+        raise typer.Exit(code=1)
+
+
+@app.command("test")
+def cmd_test(
+    snapshot_file: Annotated[
+        Path,
+        typer.Argument(help="Path to toolsonar snapshot JSON."),
+    ],
+    tests_file: Annotated[
+        Path,
+        typer.Argument(help="Path to YAML routing tests file."),
+    ],
+    baseline: Annotated[
+        Path | None,
+        typer.Option("--baseline", "-b", help="Path to baseline snapshot for regression comparison."),
+    ] = None,
+    fail_on_regression: Annotated[
+        bool,
+        typer.Option(
+            "--fail-on-regression",
+            help="Exit with code 1 if routing tests fail or regress against baseline.",
+        ),
+    ] = False,
+    markdown_out: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Optional path to write the Markdown report."),
+    ] = None,
+) -> None:
+    """Evaluate YAML routing queries and print a Markdown PR comment flip report."""
+    try:
+        report = test_routing(snapshot_file, tests_file, baseline_path=baseline)
+    except Exception as exc:
+        err_console.print(f"[bold red]Error running tests:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    markdown_report = format_routing_markdown(report)
+    typer.echo(markdown_report)
+
+    if markdown_out is not None:
+        markdown_out.parent.mkdir(parents=True, exist_ok=True)
+        markdown_out.write_text(markdown_report + "\n", encoding="utf-8")
+
+    has_regression = any(f["regression"] for f in report["flips"])
+    has_failure = report["passed_tests"] < report["total_tests"]
+    if fail_on_regression and (has_regression or has_failure):
+        raise typer.Exit(code=1)
+
+
+if __name__ == "__main__":
+    app()
