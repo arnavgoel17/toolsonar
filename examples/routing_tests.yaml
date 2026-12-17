@@ -1,0 +1,9 @@
+tests:
+  - query: "Can you look up profile information for user 42?"
+    expected_tool: "get_user_profile"
+  - query: "Search the database for active customer accounts"
+    expected_tool: "search_database"
+  - query: "Dispatch an email to test@example.com about the alert"
+    expected_tool: "send_email_notification"
+  - query: "Run a sql statement to fetch recent orders"
+    expected_tool: "search_database"

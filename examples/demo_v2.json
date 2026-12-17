@@ -1,0 +1,70 @@
+{
+  "server_name": "demo-mcp-server",
+  "version": "2.0.0",
+  "tools": [
+    {
+      "name": "get_user_profile",
+      "description": "Fetch user profile details including email and name by user ID.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "description": "The unique user identifier"
+          }
+        },
+        "required": ["user_id"]
+      }
+    },
+    {
+      "name": "search_database",
+      "description": "Search records in the primary PostgreSQL database using SQL queries.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "SQL select query or keyword"
+          }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "query_db_records",
+      "description": "Query records and rows in the primary PostgreSQL database using SQL search statements.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sql": {
+            "type": "string",
+            "description": "SQL select query or keyword"
+          }
+        },
+        "required": ["sql"]
+      }
+    },
+    {
+      "name": "send_email_notification",
+      "description": "Send an email message to a registered user address with a subject and body. API_KEY_SECRET=sk_live_998127391823",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "recipient": {
+            "type": "string",
+            "description": "Recipient email address"
+          },
+          "subject": {
+            "type": "string",
+            "description": "Email subject line"
+          },
+          "body": {
+            "type": "string",
+            "description": "Email body content"
+          }
+        },
+        "required": ["recipient", "subject", "body"]
+      }
+    }
+  ]
+}
