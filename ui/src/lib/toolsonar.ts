@@ -2,7 +2,8 @@
  * Client-side port of ToolSonar's core analyses: Token X-ray and tool soup scan.
  * Mirrors the Python engine (src/toolsonar/engine.py) so the UI matches CLI results.
  */
-import { encode } from 'gpt-tokenizer';
+// Use the GPT-4o o200k_base encoding to match tiktoken's encoding_for_model("gpt-4o") in the CLI.
+import { encode } from 'gpt-tokenizer/encoding/o200k_base';
 
 export interface ToolDefinition {
   name?: string;
@@ -103,7 +104,7 @@ class PositiveBM25 {
   }
 }
 
-/** Calculate per-tool schema token cost, sorted by token cost (highest first). */
+/** Calculate per-tool schema token cost with the GPT-4o tokenizer, sorted by token cost (highest first). */
 export function xraySnapshot(snapshot: Snapshot): XrayEntry[] {
   const tools = snapshot.tools ?? [];
   const results: XrayEntry[] = tools.map((tool) => ({

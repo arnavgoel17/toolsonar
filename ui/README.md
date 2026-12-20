@@ -9,7 +9,7 @@ An optional, standalone React + Vite + TypeScript frontend for visually explorin
 - **Confusable tool pairs**: BM25 similarity list with scores and an adjustable threshold.
 - Light and dark friendly theme that follows your system preference, with a manual toggle.
 
-All analysis (token counting with an offline tokenizer and BM25 scoring) runs in the browser, mirroring the Python engine in `src/toolsonar/engine.py`.
+All analysis (token counting with the offline GPT-4o `o200k_base` tokenizer and BM25 scoring) runs in the browser, mirroring the Python engine in `src/toolsonar/engine.py`.
 
 ## Run Locally
 
@@ -34,3 +34,12 @@ npm run build
 ```
 
 The static production build is written to `ui/dist/`.
+
+## Test
+
+```bash
+cd ui
+npm test
+```
+
+This checks that the Token X-ray counts shown by the UI match the Python CLI engine on the bundled snapshots.
