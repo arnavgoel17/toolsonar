@@ -5,8 +5,9 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -68,3 +69,33 @@ for (const example of ['demo_v1.json', 'demo_v2.json']) {
     assert.deepEqual(uiResults, cliResults);
   });
 }
+
+test('Token X-ray counts match the CLI for non-ASCII tool descriptions', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'toolsonar-'));
+  try {
+    const snapshotPath = join(dir, 'snapshot.json');
+    const snapshotJson = {
+      server_name: 'nonascii-mcp-server',
+      version: '1.0.0',
+      tools: [
+        {
+          name: 'greet_user',
+          description: 'Say hello: café, naïve, résumé. Emoji: 🎉🚀',
+        },
+        {
+          name: 'search_data',
+          description: 'Search records with accented text: Zürich, São Paulo',
+        },
+      ],
+    };
+    writeFileSync(snapshotPath, JSON.stringify(snapshotJson, null, 2), 'utf8');
+
+    const snapshot = parseSnapshot(readFileSync(snapshotPath, 'utf8'));
+    const uiResults = xraySnapshot(snapshot).map(({ name, tokens }) => ({ name, tokens }));
+    const cliResults = runCliXray(snapshotPath);
+
+    assert.deepEqual(uiResults, cliResults);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

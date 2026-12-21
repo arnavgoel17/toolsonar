@@ -104,12 +104,31 @@ class PositiveBM25 {
   }
 }
 
+/**
+ * Serialize a tool the same way Python's json.dumps(tool, indent=2) does,
+ * including escaping non-ASCII characters (ensure_ascii=True is the default),
+ * so token counts match the CLI even for accented text or emoji.
+ */
+function serializeTool(tool: ToolDefinition): string {
+  const json = JSON.stringify(tool, null, 2);
+  let out = '';
+  for (let i = 0; i < json.length; i++) {
+    const code = json.charCodeAt(i);
+    if (code > 0x7f) {
+      out += '\\u' + code.toString(16).padStart(4, '0');
+    } else {
+      out += json[i];
+    }
+  }
+  return out;
+}
+
 /** Calculate per-tool schema token cost with the GPT-4o tokenizer, sorted by token cost (highest first). */
 export function xraySnapshot(snapshot: Snapshot): XrayEntry[] {
   const tools = snapshot.tools ?? [];
   const results: XrayEntry[] = tools.map((tool) => ({
     name: tool.name ?? 'unnamed',
-    tokens: encode(JSON.stringify(tool, null, 2)).length,
+    tokens: encode(serializeTool(tool)).length,
     description: tool.description ?? '',
   }));
   results.sort((a, b) => b.tokens - a.tokens);
